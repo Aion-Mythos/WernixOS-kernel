@@ -18,7 +18,7 @@ esac
 
 pkgbase=linux-wernix-$_level
 # pkgver follows Arch's current `linux` package; ci/track-arch.sh bumps it.
-pkgver=6.18.1.arch1
+pkgver=7.3.8.arch1
 # Arch's pkgrel for that pkgver, used to pick the matching Arch config.
 _archrel=1
 # Wernix's own release number; reset to 1 when pkgver changes.
