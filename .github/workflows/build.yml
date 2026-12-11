@@ -1,0 +1,148 @@
+name: Build Wernix kernels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - PKGBUILD
+      - wernix.config
+      - ci/**
+      - .github/workflows/build.yml
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if Arch's kernel version hasn't changed
+        type: boolean
+        default: true
+  schedule:
+    # Mondays 03:00 UTC: follow Arch's linux package when it moves
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  track:
+    name: Follow Arch's kernel version
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
+      build: ${{ steps.bump.outputs.build }}
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: bump
+        run: |
+          result=$(ci/track-arch.sh)
+          echo "Arch version check: $result"
+          if [[ $result == changed ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Follow Arch linux $(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^_archrel=//p' PKGBUILD)"
+            git push
+          fi
+          tag="$(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Scheduled runs only build when something changed or the release is missing.
+          build=true
+          if [[ "${{ github.event_name }}" == schedule && $result == unchanged ]] &&
+             gh release view "$tag" >/dev/null 2>&1; then
+            build=false
+          fi
+          if [[ "${{ github.event_name }}" == workflow_dispatch && "${{ inputs.force }}" != true && $result == unchanged ]]; then
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Release tag $tag, build=$build"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    name: linux-wernix-${{ matrix.level }}
+    needs: track
+    if: needs.track.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        level: [v4, v3, v2, generic]
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+            /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /usr/local/.ghcup
+          sudo docker image prune --all --force
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.track.outputs.sha }}
+      - name: Build in Arch container
+        run: |
+          start=$(date +%s)
+          docker run --rm -v "$PWD:/work" -w /work archlinux:base-devel ci/build.sh ${{ matrix.level }}
+          echo "Total job build time: $(( ($(date +%s) - start) / 60 )) minutes"
+          df -h /
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-wernix-${{ matrix.level }}
+          path: out/*.pkg.tar.zst
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Publish release
+    needs: [track, build]
+    if: always() && !cancelled() && needs.track.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: pkgs
+          merge-multiple: true
+      - name: Make pacman repo database
+        run: |
+          ls -lh pkgs
+          docker run --rm -v "$PWD/pkgs:/pkgs" -w /pkgs archlinux:base \
+            bash -c 'repo-add wernix-kernel.db.tar.zst *.pkg.tar.zst'
+          sudo chown -R "$(id -u):$(id -g)" pkgs
+          cd pkgs
+          # GitHub release assets can't be symlinks: ship real files under pacman's names.
+          rm -f wernix-kernel.db wernix-kernel.files
+          cp wernix-kernel.db.tar.zst wernix-kernel.db
+          cp wernix-kernel.files.tar.zst wernix-kernel.files
+      - name: Upload to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.track.outputs.tag }}
+          SHA: ${{ needs.track.outputs.sha }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$SHA" --title "Wernix kernels $TAG" --notes "$(cat <<NOTES
+          Wernix OS kernels built from Arch Linux's linux $TAG config with the Wernix tweaks (Clang ThinLTO, 1000 Hz, full preemption, sched_ext).
+
+          | Package | For CPUs |
+          |---|---|
+          | linux-wernix-v4 | x86-64-v4 (AVX-512) |
+          | linux-wernix-v3 | x86-64-v3 (AVX2, most CPUs since 2015) |
+          | linux-wernix-v2 | x86-64-v2 (SSE4.2) |
+          | linux-wernix-generic | any x86-64 |
+
+          Use as a pacman repo:
+          \`\`\`
+          [wernix-kernel]
+          SigLevel = Optional TrustAll
+          Server = https://github.com/${GH_REPO}/releases/download/${TAG}
+          \`\`\`
+          NOTES
+          )"
+          fi
+          gh release upload "$TAG" pkgs/*.pkg.tar.zst pkgs/wernix-kernel.db pkgs/wernix-kernel.files --clobber
+          echo "https://github.com/${GH_REPO}/releases/tag/${TAG}"
