@@ -14,7 +14,7 @@ pacman -S --noconfirm --needed "${deps[@]}"
 echo "::endgroup::"
 
 echo "::group::Fetch Arch config"
-ci/fetch-arch-config.sh
+SHOW_ARCH_PKGBUILD=1 ci/fetch-arch-config.sh
 echo "::endgroup::"
 
 useradd -m builder 2>/dev/null || true
