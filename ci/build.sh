@@ -13,6 +13,10 @@ mapfile -t deps < <(WERNIX_LEVEL=$level bash -c 'source ./PKGBUILD >/dev/null; p
 pacman -S --noconfirm --needed "${deps[@]}"
 echo "::endgroup::"
 
+echo "::group::Fetch Arch config"
+ci/fetch-arch-config.sh
+echo "::endgroup::"
+
 useradd -m builder 2>/dev/null || true
 mkdir -p "$out"
 chown -R builder: "$repo"

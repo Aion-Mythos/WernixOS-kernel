@@ -56,7 +56,7 @@ _archurl=https://github.com/archlinux/linux
 source=(
   "https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/${_srcname}.tar."{xz,sign}
   "$_archurl/releases/download/$_srctag/linux-$_srctag.patch.zst"{,.sig}
-  "config.arch::https://gitlab.archlinux.org/archlinux/packaging/packages/linux/-/raw/$pkgver-$_archrel/config"
+  config.arch  # Arch's config for $pkgver-$_archrel, from ci/fetch-arch-config.sh
   wernix.config
 )
 validpgpkeys=(
@@ -64,8 +64,8 @@ validpgpkeys=(
   647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
   83BC8889351B5DEBBB68416EB8AC08600F108CDF  # Jan Alexander Steffens (heftig)
 )
-# The tarball and Arch patch are checked by signature; the Arch config is
-# fetched from a fixed tag.
+# The tarball and Arch patch are checked by signature; config.arch comes
+# from Arch's packaging repo at the matching tag (ci/fetch-arch-config.sh).
 b2sums=(
   SKIP
   SKIP

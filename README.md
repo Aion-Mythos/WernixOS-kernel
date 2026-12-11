@@ -29,6 +29,7 @@ GitHub Actions builds all four at the same time on every change, and every Monda
 To build one yourself on Arch:
 
 ```sh
+ci/fetch-arch-config.sh      # gets Arch's matching config
 WERNIX_LEVEL=v3 makepkg -s   # v4, v3, v2 or generic
 ```
 
