@@ -4,3 +4,4 @@ pkg/
 out/
 *.tar.*
 *.patch*
+!bore-linux*.patch

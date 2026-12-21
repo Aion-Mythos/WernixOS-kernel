@@ -6,6 +6,7 @@ on:
     paths:
       - PKGBUILD
       - wernix.config
+      - bore-linux*.patch
       - ci/**
       - .github/workflows/build.yml
   workflow_dispatch:
