@@ -5,7 +5,8 @@
 #
 # Based on Arch Linux's own linux PKGBUILD and kernel config
 # (https://gitlab.archlinux.org/archlinux/packaging/packages/linux),
-# plus the Wernix tweaks in wernix.config.
+# plus the Wernix tweaks in wernix.config and the BORE scheduler patch
+# (https://github.com/firelzrd/bore-scheduler).
 
 _level=${WERNIX_LEVEL:-v3}
 case $_level in
@@ -22,7 +23,7 @@ pkgver=7.3.9.arch1
 # Arch's pkgrel for that pkgver, used to pick the matching Arch config.
 _archrel=1
 # Wernix's own release number; reset to 1 when pkgver changes.
-pkgrel=1
+pkgrel=2
 pkgdesc="Linux for Wernix OS, built for $_march"
 url='https://github.com/Aion-Mythos/WernixOS-kernel'
 arch=(x86_64)
@@ -51,6 +52,9 @@ options=(
   !strip
 )
 _srcname=linux-${pkgver%.*}
+_kmajmin=$(cut -d. -f1,2 <<< "$pkgver")
+# Shown in the GitHub release tag so BORE builds are easy to tell apart.
+_tagsuffix=-bore
 _srctag=v${pkgver%.*}-${pkgver##*.}
 _archurl=https://github.com/archlinux/linux
 source=(
@@ -58,6 +62,7 @@ source=(
   "$_archurl/releases/download/$_srctag/linux-$_srctag.patch.zst"{,.sig}
   config.arch  # Arch's config for $pkgver-$_archrel, from ci/fetch-arch-config.sh
   wernix.config
+  "bore-linux$_kmajmin.patch"  # BORE 7.0.4 for linux $_kmajmin, from firelzrd/bore-scheduler
 )
 validpgpkeys=(
   ABAF11C65A2970B130ABE3C479BE3E4300411886  # Linus Torvalds
@@ -73,6 +78,7 @@ b2sums=(
   SKIP
   SKIP
   SKIP
+  'd66023185f5db109c8e5fa8540917fd27f66de95c6d78f873f22e1abbb19499ec83ec33b772441173ca54dc780114f992fff9032357f613d8693cce1143298c0'
 )
 
 # Build the whole kernel with Clang/LLVM (needed for ThinLTO).
@@ -92,6 +98,9 @@ prepare() {
   echo "Applying Arch patch..."
   patch -Np1 < "../linux-$_srctag.patch"
 
+  echo "Applying BORE scheduler patch..."
+  patch -Np1 < "../bore-linux$_kmajmin.patch"
+
   echo "Setting config..."
   cp ../config.arch .config
   # Wernix tweaks on top of Arch's config, shared by all four flavours.
@@ -106,7 +115,8 @@ prepare() {
   echo "Checking the Wernix options survived olddefconfig..."
   local opt missing=0
   for opt in CONFIG_CC_IS_CLANG=y CONFIG_LTO_CLANG_THIN=y CONFIG_HZ_1000=y \
-             CONFIG_HZ=1000 CONFIG_PREEMPT=y CONFIG_SCHED_CLASS_EXT=y; do
+             CONFIG_HZ=1000 CONFIG_PREEMPT=y CONFIG_SCHED_CLASS_EXT=y \
+             CONFIG_SCHED_BORE=y; do
     if ! grep -qx "$opt" .config; then
       echo "  missing: $opt"
       missing=1

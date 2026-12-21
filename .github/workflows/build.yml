@@ -45,7 +45,7 @@ jobs:
             git commit -am "Follow Arch linux $(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^_archrel=//p' PKGBUILD)"
             git push
           fi
-          tag="$(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)"
+          tag="$(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)$(sed -n 's/^_tagsuffix=//p' PKGBUILD)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Scheduled runs only build when something changed or the release is missing.
@@ -126,7 +126,7 @@ jobs:
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "$SHA" --title "Wernix kernels $TAG" --notes "$(cat <<NOTES
-          Wernix OS kernels built from Arch Linux's linux $TAG config with the Wernix tweaks (Clang ThinLTO, 1000 Hz, full preemption, sched_ext).
+          Wernix OS kernels built from Arch Linux's linux $TAG config with the Wernix tweaks (BORE scheduler, Clang ThinLTO, 1000 Hz, full preemption, sched_ext).
 
           | Package | For CPUs |
           |---|---|
